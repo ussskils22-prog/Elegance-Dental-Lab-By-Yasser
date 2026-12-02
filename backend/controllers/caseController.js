@@ -738,7 +738,7 @@ exports.getAllCases = async (req, res) => {
     const limitNum = Math.min(Math.max(1, requested), 2000);
     const skip = (pageNum - 1) * limitNum;
     const caseSelect =
-      'caseNumber patientName patientEmail patientPhone requesterType notes referringDoctor referringDoctorId plyScanPath plyFileName currentStage status assignedTo createdBy caseType originalEntry priority dueDate salaryAmount paymentStatus paidAt stageTimestamps createdAt updatedAt';
+      'caseNumber patientName patientEmail patientPhone requesterType notes referringDoctor referringDoctorId plyScanPath plyFileName currentStage status assignedTo createdBy caseType originalEntry priority dueDate salaryAmount paymentStatus paidAt stageTimestamps sheetNo createdAt updatedAt';
 
     const listQuery = (q) =>
       q
