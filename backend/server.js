@@ -257,6 +257,11 @@ const startServer = async ({ listen = true } = {}) => {
         const { scheduleDailyWhatsAppSummary, reloadWhatsAppConfig } = require('./services/whatsappService');
         scheduleDailyWhatsAppSummary();
         require('./services/operationsReport').scheduleOperationsReport();
+        // This month's cases registered before sheet numbers existed get theirs once
+        require('./services/sheetNumber')
+          .numberThisMonth(require('./models/DentalCase'))
+          .then((n) => n && console.log(`[sheet] numbered ${n} case(s) of this month`))
+          .catch((err) => console.warn('[sheet] numbering failed:', err?.message || err));
         reloadWhatsAppConfig()
           .then((cfg) => {
             if (cfg?.enabled && cfg.provider === 'waweb') {

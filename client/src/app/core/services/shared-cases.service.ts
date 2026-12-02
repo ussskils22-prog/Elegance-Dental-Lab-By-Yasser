@@ -10,6 +10,8 @@ export interface DentalCase {
   clinic: string;
   /** Branch from notes meta (doctor requests) */
   branch?: string;
+  /** Request of the month / month, e.g. "3/12" */
+  sheetNo?: string;
   receivedDate: string;
   deliveryDate: string;
   /** Stored form values (YYYY-MM-DD, HH:mm 24h) — use these when editing, not the 12h display. */

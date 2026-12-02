@@ -39,6 +39,45 @@ async function monthSequence(DentalCase, doc) {
   return { seq: before + 1, month: p.month };
 }
 
+/** Cairo month of an instant: { key: '2026-12', month: 12, start: Date } */
+function monthOf(now = new Date()) {
+  const p = cairoParts(now);
+  return { key: `${p.year}-${String(p.month).padStart(2, '0')}`, month: p.month, start: cairoMonthRange(p.year, p.month).start };
+}
+
+/**
+ * Next number for a case being registered now. Atomic per month: seq = max(counter, cases already
+ * in the month) + 1, so two cases saved at once never share a number and older cases keep theirs.
+ */
+async function nextSheetNo(Model, now = new Date()) {
+  const m = monthOf(now);
+  const already = await Model.countDocuments({ createdAt: { $gte: m.start, $lte: now } });
+  const counters = Model.db.collection('sheetcounters');
+  const res = await counters.findOneAndUpdate(
+    { _id: m.key },
+    [{ $set: { seq: { $add: [{ $max: [{ $ifNull: ['$seq', 0] }, already] }, 1] } } }],
+    { upsert: true, returnDocument: 'after' }
+  );
+  const doc = res && res.value !== undefined ? res.value : res;
+  return formatSheetNo(doc.seq, m.month);
+}
+
+/** One-off: give this month's cases that have no number yet their place in the month. */
+async function numberThisMonth(Model, now = new Date()) {
+  const m = monthOf(now);
+  const rows = await Model.find({ createdAt: { $gte: m.start }, sheetNo: { $in: ['', null] } })
+    .select('_id createdAt')
+    .sort({ createdAt: 1, _id: 1 })
+    .lean();
+  let n = 0;
+  for (const row of rows) {
+    const { seq, month } = await monthSequence(Model, row);
+    const r = await Model.updateOne({ _id: row._id, sheetNo: { $in: ['', null] } }, { $set: { sheetNo: formatSheetNo(seq, month) } });
+    n += r.modifiedCount || 0;
+  }
+  return n;
+}
+
 /** Adds sheetNo + deliveryText to print data when the case can be found. Never throws. */
 async function enrichSheetData(printData) {
   const caseNumber = String(printData?.caseNumber || '').trim();
@@ -60,4 +99,4 @@ async function enrichSheetData(printData) {
   }
 }
 
-module.exports = { formatSheetNo, deliveryText, monthSequence, enrichSheetData };
+module.exports = { formatSheetNo, deliveryText, monthSequence, enrichSheetData, nextSheetNo, numberThisMonth, monthOf };

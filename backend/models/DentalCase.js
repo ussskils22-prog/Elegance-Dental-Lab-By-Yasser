@@ -235,6 +235,10 @@ dentalCaseSchema.pre('validate', async function (next) {
       }
       this.caseNumber = candidate;
     }
+    // Sheet number "request of the month/month" (e.g. 3/12) from the moment the case is registered
+    if (this.isNew && !this.sheetNo) {
+      this.sheetNo = await require('../services/sheetNumber').nextSheetNo(this.constructor, new Date());
+    }
     next();
   } catch (err) {
     next(err);

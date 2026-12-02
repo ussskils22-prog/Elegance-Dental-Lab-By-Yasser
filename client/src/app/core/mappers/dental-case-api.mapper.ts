@@ -472,6 +472,7 @@ export function mapApiCaseToDentalCase(doc: Record<string, unknown>): DentalCase
     doctor,
     clinic: String(meta['branch'] ?? ''),
     branch: String(meta['branch'] ?? ''),
+    sheetNo: String(doc['sheetNo'] ?? ''),
     receivedDate: receivedDisplay || caseNumber,
     receivedDateRaw: receivedDateMeta || undefined,
     createdAt: createdAt ? String(createdAt) : undefined,
