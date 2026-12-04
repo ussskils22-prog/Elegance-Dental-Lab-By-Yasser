@@ -104,6 +104,8 @@ export type CaseMeta = {
 export type SecretaryCaseFormPayload = {
   requesterType?: RequesterType;
   studentPrice?: number;
+  /** Student cases: the student's number */
+  studentNumber?: string;
   doctor: string;
   patient: string;
   patientEmail?: string;
@@ -281,6 +283,7 @@ export function buildCreateCasePayload(
     patientEmail: email,
     patientPhone: phone,
     requesterType: normalizeRequesterType(form.requesterType),
+    ...(form.studentNumber !== undefined ? { studentNumber: String(form.studentNumber).trim() } : {}),
     salaryAmount: Number(form.studentPrice || 0),
     caseType: (form.workType || '').trim(),
     priority: 'normal',
@@ -473,6 +476,7 @@ export function mapApiCaseToDentalCase(doc: Record<string, unknown>): DentalCase
     clinic: String(meta['branch'] ?? ''),
     branch: String(meta['branch'] ?? ''),
     sheetNo: String(doc['sheetNo'] ?? ''),
+    studentNumber: String(doc['studentNumber'] ?? ''),
     receivedDate: receivedDisplay || caseNumber,
     receivedDateRaw: receivedDateMeta || undefined,
     createdAt: createdAt ? String(createdAt) : undefined,

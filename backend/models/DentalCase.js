@@ -10,6 +10,8 @@ const dentalCaseSchema = new mongoose.Schema(
     },
     /** Printed sheet number "request of the month/month" (e.g. 3/12), fixed on first print */
     sheetNo: { type: String, default: '' },
+    /** Student cases: the student's number, required when reception registers the case */
+    studentNumber: { type: String, default: '', trim: true },
     patientName: {
       type: String,
       required: [true, 'Patient name is required'],

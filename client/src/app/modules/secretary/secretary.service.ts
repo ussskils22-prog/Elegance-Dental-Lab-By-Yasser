@@ -20,6 +20,8 @@ export type CaseDraft = Omit<LabCase, 'id'> & {
   /** Doctor's branch / clinic (optional, printed on the case sheet). */
   branch?: string;
   studentPrice?: number;
+  /** Student cases: the student's number (required to register the request) */
+  studentNumber?: string;
   caseType?: string;
   exitedAt?: string;
 };

@@ -55,6 +55,13 @@ import {
   type WorkPartKind,
 } from '../../core/utils/case-type-parts.util';
 
+/** "٠١٢" / "۰۱۲" → "012" */
+function toLatinDigits(value: unknown): string {
+  return String(value ?? '')
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+}
+
 function emptyDraft(): CaseDraft {
   const today = new Date();
   const yyyy = today.getFullYear();
@@ -67,6 +74,7 @@ function emptyDraft(): CaseDraft {
     branch: '',
     patientPhone: '',
     studentPrice: 0,
+    studentNumber: '',
     workType: '',
     workDetail: '',
     color: '',
@@ -2060,6 +2068,7 @@ export class Secretary implements OnInit, OnDestroy {
       branch: String((c as { branch?: string }).branch || '').trim(),
       patientPhone: c.patientPhone || '',
       studentPrice: Number(c.salaryAmount || 0),
+      studentNumber: String((c as { studentNumber?: string }).studentNumber || ''),
       workType: c.workType,
       workDetail: c.workDetail,
       color: c.color,
@@ -2538,6 +2547,11 @@ export class Secretary implements OnInit, OnDestroy {
       this.flash(this.lang.t('secretary.toast.needPatient'));
       return;
     }
+    // A new student request needs the student's number
+    if (this.dialogMode() === 'create' && requesterType === 'student' && !/\d/.test(toLatinDigits(d.studentNumber))) {
+      this.flash('لازم تكتب رقم الطالب — الريكويست مش هيتسجل من غيره');
+      return;
+    }
     const patientParts = d.patient.trim().split(/\s+/).filter((p: string) => p);
     if (patientParts.length < 2) {
       this.patientWarning = this.lang.t('secretary.err.patientBinary');
@@ -2583,6 +2597,7 @@ export class Secretary implements OnInit, OnDestroy {
     const formPayload = {
       requesterType,
       studentPrice: requesterType === 'student' ? Number(d.studentPrice || 0) : 0,
+      studentNumber: requesterType === 'student' ? toLatinDigits(d.studentNumber).trim() : undefined,
       doctor: docName,
       patient: patientName,
       // Branch (doctors only, optional): printed on the case sheet

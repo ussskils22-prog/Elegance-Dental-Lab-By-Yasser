@@ -32,6 +32,11 @@ const {
 const { parsePartKind } = require('../utils/caseTypeParts');
 const { isClientPortalRole, requesterTypeForRole } = require('../utils/clientRoles');
 const {
+  normalizeStudentNumber,
+  isValidStudentNumber,
+  STUDENT_NUMBER_REQUIRED_MESSAGE,
+} = require('../services/studentNumber');
+const {
   ensureClientAccount,
   retagCasesForClientName,
   setRequesterTypeInNotes,
@@ -478,6 +483,20 @@ exports.createCase = async (req, res) => {
 
     const normalizedRequesterType =
       requesterType === 'student' ? 'student' : requesterType === 'lab' ? 'lab' : 'doctor';
+    // Reception registering a student case must write the student's number.
+    const studentNumber =
+      normalizedRequesterType === 'student' ? normalizeStudentNumber(req.body?.studentNumber) : '';
+    if (
+      normalizedRequesterType === 'student' &&
+      !isClientPortalRole(req.user?.role) &&
+      !isValidStudentNumber(studentNumber)
+    ) {
+      return res.status(400).json({
+        success: false,
+        code: 'STUDENT_NUMBER_REQUIRED',
+        message: STUDENT_NUMBER_REQUIRED_MESSAGE,
+      });
+    }
     priority = priorityForRequester(normalizedRequesterType, priority);
     const createMeta = parseNotesMeta(notes || '');
     const notesFinal = stampOriginalEntry(notes ?? '', caseType, createMeta, caseType);
@@ -511,6 +530,7 @@ exports.createCase = async (req, res) => {
       patientEmail,
       patientPhone,
       requesterType: normalizedRequesterType,
+      studentNumber,
       salaryAmount: Number.isFinite(Number(salaryAmount)) ? Number(salaryAmount) : 0,
       paymentStatus: 'unpaid',
       paidAt: null,
@@ -738,7 +758,7 @@ exports.getAllCases = async (req, res) => {
     const limitNum = Math.min(Math.max(1, requested), 2000);
     const skip = (pageNum - 1) * limitNum;
     const caseSelect =
-      'caseNumber patientName patientEmail patientPhone requesterType notes referringDoctor referringDoctorId plyScanPath plyFileName currentStage status assignedTo createdBy caseType originalEntry priority dueDate salaryAmount paymentStatus paidAt stageTimestamps sheetNo createdAt updatedAt';
+      'caseNumber patientName patientEmail patientPhone requesterType notes referringDoctor referringDoctorId plyScanPath plyFileName currentStage status assignedTo createdBy caseType originalEntry priority dueDate salaryAmount paymentStatus paidAt stageTimestamps sheetNo studentNumber createdAt updatedAt';
 
     const listQuery = (q) =>
       q
@@ -2498,6 +2518,9 @@ exports.updateCase = async (req, res) => {
     if (patientName !== undefined) dentalCase.patientName = patientName;
     if (patientEmail !== undefined) dentalCase.patientEmail = String(patientEmail).toLowerCase();
     if (patientPhone !== undefined) dentalCase.patientPhone = patientPhone;
+    if (req.body?.studentNumber !== undefined && !isClientPortalRole(req.user?.role)) {
+      dentalCase.studentNumber = normalizeStudentNumber(req.body.studentNumber);
+    }
     if (requesterType !== undefined) {
       dentalCase.requesterType =
         requesterType === 'student' ? 'student' : requesterType === 'lab' ? 'lab' : 'doctor';
