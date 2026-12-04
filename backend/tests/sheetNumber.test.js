@@ -48,3 +48,32 @@ describe('number given when the case is registered', () => {
     expect(monthOf(new Date('2026-12-31T22:30:00Z')).key).toBe('2027-01'); // 00:30 on 1 Jan in Cairo
   });
 });
+
+describe('print data gets the month number', () => {
+  const DentalCase = require('../models/DentalCase');
+  const { enrichSheetData } = require('../services/sheetNumber');
+  let spy;
+  beforeEach(() => {
+    spy = jest.spyOn(DentalCase, 'findOne').mockReturnValue({
+      select: () => ({ lean: async () => ({ _id: 'x', createdAt: new Date(), notes: '', sheetNo: '3/12' }) }),
+    });
+  });
+  afterEach(() => spy.mockRestore());
+
+  test('case sheet', async () => {
+    const r = await enrichSheetData({ caseNumber: 'CASE-2026-00123' });
+    expect(r.sheetNo).toBe('3/12');
+  });
+
+  test('sticker from the case card button', async () => {
+    const r = await enrichSheetData({ caseNumber: 'CASE-2026-00123', jobKind: 'sticker' });
+    expect(r.sheetNo).toBe('3/12');
+    expect(r.jobKind).toBe('sticker');
+  });
+
+  test('receipts and reports are left alone', async () => {
+    const r = await enrichSheetData({ caseNumber: 'CASE-2026-00123', jobKind: 'receipt' });
+    expect(r.sheetNo).toBeUndefined();
+    expect(spy).not.toHaveBeenCalled();
+  });
+});

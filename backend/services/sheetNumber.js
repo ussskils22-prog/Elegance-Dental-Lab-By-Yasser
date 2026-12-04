@@ -78,10 +78,13 @@ async function numberThisMonth(Model, now = new Date()) {
   return n;
 }
 
+/** Kinds that show the month number: the case sheet and the sticker (button on the case card). */
+const SHEET_NO_KINDS = ['sheet', 'sticker'];
+
 /** Adds sheetNo + deliveryText to print data when the case can be found. Never throws. */
 async function enrichSheetData(printData) {
   const caseNumber = String(printData?.caseNumber || '').trim();
-  if (!caseNumber || String(printData?.jobKind || 'sheet') !== 'sheet') return printData;
+  if (!caseNumber || !SHEET_NO_KINDS.includes(String(printData?.jobKind || 'sheet'))) return printData;
   try {
     const DentalCase = require('../models/DentalCase');
     const doc = await DentalCase.findOne({ caseNumber }).select('_id createdAt notes sheetNo').lean();
