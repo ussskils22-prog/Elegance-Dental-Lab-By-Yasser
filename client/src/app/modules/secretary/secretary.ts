@@ -3532,7 +3532,7 @@ export class Secretary implements OnInit, OnDestroy {
     intakeType?: 'impression' | 'scan';
     receivedDate?: string;
     teeth?: Array<{ fdi: string; material: string; groupId: string }>;
-  }): void {
+  }, kind: 'sheet' | 'sticker' = 'sheet'): void {
     const caseNumber = String(c.caseNumber || '').trim();
     if (!caseNumber) {
       this.flash(this.lang.t('secretary.toast.noBagId'));
@@ -3557,16 +3557,22 @@ export class Secretary implements OnInit, OnDestroy {
 
     this.http
       .post(`${this.apiBase}/print/job`, {
-        printData: buildPrintData(printDraft, caseNumber),
+        printData:
+          kind === 'sticker'
+            ? { ...buildPrintData(printDraft, caseNumber), jobKind: 'sticker' }
+            : buildPrintData(printDraft, caseNumber),
       })
       .subscribe({
         next: () =>
           this.flash(
-            this.printAgentOnline() === false
-              ? this.lang.t('secretary.toast.savedPrintOffline')
-              : this.lang.t('secretary.toast.reprintOk')
+            kind === 'sticker'
+              ? 'اتبعت الستيكر لطابعة الستيكر'
+              : this.printAgentOnline() === false
+                ? this.lang.t('secretary.toast.savedPrintOffline')
+                : this.lang.t('secretary.toast.reprintOk')
           ),
-        error: () => this.flash(this.lang.t('secretary.toast.reprintFail')),
+        error: () =>
+          this.flash(kind === 'sticker' ? 'مقدرتش أبعت الستيكر — جرّب تاني' : this.lang.t('secretary.toast.reprintFail')),
       });
   }
 }

@@ -16,7 +16,7 @@ const printJobSchema = new mongoose.Schema(
       quantity:   { type: Number, default: 0 },
       caseNumber: { type: String, default: '' },
       printDate:  { type: String, default: '' },
-      jobKind:    { type: String, enum: ['sheet', 'receipt', 'report'], default: 'sheet' },
+      jobKind:    { type: String, enum: ['sheet', 'receipt', 'report', 'sticker'], default: 'sheet' },
       /** Report only: the ready A4 page (built by the server) */
       reportHtml: { type: String, default: '' },
       reportPages: { type: Number, default: 0 },

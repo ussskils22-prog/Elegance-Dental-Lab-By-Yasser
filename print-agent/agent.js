@@ -605,6 +605,38 @@ async function processQueue() {
         continue;
       }
 
+      // Sticker only (button on the case card): needs the label printer, not the HP.
+      if (String(job.printData?.jobKind || '') === 'sticker') {
+        if (!labelSticker.enabled()) {
+          console.log(`⏭️  Skip sticker ${job.jobId} — no sticker printer set up on this PC`);
+          startedIds.delete(job.jobId);
+          releaseJobLock(job.jobId);
+          currentJobId = null;
+          continue;
+        }
+        if (!(await claimJob(job.jobId))) {
+          console.log(`⏭️  Skip ${job.jobId} — another agent already claimed it`);
+          startedIds.delete(job.jobId);
+          releaseJobLock(job.jobId);
+          currentJobId = null;
+          continue;
+        }
+        setJobPhase(job.jobId, 'sent');
+        const ok = await labelSticker.printLabel(
+          { sheetNo: job.printData?.sheetNo, caseNumber: job.printData?.caseNumber },
+          { generatePdf, printPdf, runSerializedPrint }
+        );
+        if (ok) {
+          completedIds.add(job.jobId);
+          setJobPhase(job.jobId, 'done');
+          reportStatus(job.jobId, 'done').catch(() => {});
+        } else {
+          await reportStatus(job.jobId, 'failed', labelSticker.labelStatus().error || 'sticker failed');
+        }
+        currentJobId = null;
+        continue;
+      }
+
       // Same for sheets: if the HP is not connected here, another PC must print it.
       if (String(job.printData?.jobKind || '') !== 'receipt' && sheetPrinterChecked && !sheetPrinterOk) {
         console.log(`⏭️  Skip sheet ${job.jobId} — sheet printer not connected to this PC`);
@@ -897,6 +929,8 @@ function currentCaps() {
   // "report": this agent knows the A4 operations report (printed on the sheet printer)
   if (sheetPrinterOk) caps.push('sheet', 'report');
   if (receiptPrinterOk) caps.push('receipt');
+  // "sticker": a USB label printer is set up here (sticker button on the case card)
+  if (labelSticker.enabled()) caps.push('sticker');
   return caps.length ? caps.join(',') : 'none';
 }
 
