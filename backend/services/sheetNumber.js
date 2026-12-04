@@ -81,13 +81,15 @@ async function numberThisMonth(Model, now = new Date()) {
 /** Kinds that show the month number: the case sheet and the sticker (button on the case card). */
 const SHEET_NO_KINDS = ['sheet', 'sticker'];
 
-/** Adds sheetNo + deliveryText to print data when the case can be found. Never throws. */
+/** Adds sheetNo, deliveryText, requesterType and studentNumber to print data when the case can be found. Never throws. */
 async function enrichSheetData(printData) {
   const caseNumber = String(printData?.caseNumber || '').trim();
   if (!caseNumber || !SHEET_NO_KINDS.includes(String(printData?.jobKind || 'sheet'))) return printData;
   try {
     const DentalCase = require('../models/DentalCase');
-    const doc = await DentalCase.findOne({ caseNumber }).select('_id createdAt notes sheetNo').lean();
+    const doc = await DentalCase.findOne({ caseNumber })
+      .select('_id createdAt notes sheetNo requesterType studentNumber')
+      .lean();
     if (!doc) return printData;
     let sheetNo = String(doc.sheetNo || '');
     if (!sheetNo && doc.createdAt) {
@@ -95,7 +97,15 @@ async function enrichSheetData(printData) {
       sheetNo = formatSheetNo(seq, month);
       await DentalCase.updateOne({ _id: doc._id, sheetNo: { $in: ['', null] } }, { $set: { sheetNo } });
     }
-    return { ...printData, sheetNo, deliveryText: deliveryText(metaOf(doc)) };
+    const requesterType = ['doctor', 'student', 'lab'].includes(doc.requesterType) ? doc.requesterType : 'doctor';
+    return {
+      ...printData,
+      sheetNo,
+      deliveryText: deliveryText(metaOf(doc)),
+      // The sheet shows who the case is for (doctor / student / lab) and the student's number
+      requesterType,
+      studentNumber: requesterType === 'student' ? String(doc.studentNumber || '') : '',
+    };
   } catch (err) {
     console.warn('[sheet] could not add sheet number / delivery date:', err?.message || err);
     return printData;

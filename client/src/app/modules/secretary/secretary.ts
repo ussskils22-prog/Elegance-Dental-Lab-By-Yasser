@@ -62,6 +62,22 @@ function toLatinDigits(value: unknown): string {
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
 }
 
+/** Student number = Egyptian mobile: digits only, +20 / 0020 removed → "01xxxxxxxxx" */
+function normalizeStudentNumber(value: unknown): string {
+  let digits = toLatinDigits(value).replace(/\D/g, '').slice(0, 20);
+  if (/^0020(1\d{9})$/.test(digits)) digits = '0' + digits.slice(4);
+  else if (/^20(1\d{9})$/.test(digits)) digits = '0' + digits.slice(2);
+  return digits;
+}
+
+/** 11 digits starting with 010 / 011 / 012 / 015 */
+function isValidStudentNumber(value: unknown): boolean {
+  return /^01[0125]\d{8}$/.test(normalizeStudentNumber(value));
+}
+
+const STUDENT_NUMBER_MSG =
+  'رقم الطالب لازم يكون رقم موبايل مصري 11 رقم (يبدأ بـ 010 أو 011 أو 012 أو 015) — الريكويست مش هيتسجل من غيره';
+
 function emptyDraft(): CaseDraft {
   const today = new Date();
   const yyyy = today.getFullYear();
@@ -2547,10 +2563,14 @@ export class Secretary implements OnInit, OnDestroy {
       this.flash(this.lang.t('secretary.toast.needPatient'));
       return;
     }
-    // A new student request needs the student's number
-    if (this.dialogMode() === 'create' && requesterType === 'student' && !/\d/.test(toLatinDigits(d.studentNumber))) {
-      this.flash('لازم تكتب رقم الطالب — الريكويست مش هيتسجل من غيره');
-      return;
+    // A student request needs the student's mobile (11 digits); on edit an old empty one may stay empty
+    if (requesterType === 'student') {
+      const sn = normalizeStudentNumber(d.studentNumber);
+      const mustHave = this.dialogMode() === 'create';
+      if ((mustHave || sn) && !isValidStudentNumber(sn)) {
+        this.flash(STUDENT_NUMBER_MSG);
+        return;
+      }
     }
     const patientParts = d.patient.trim().split(/\s+/).filter((p: string) => p);
     if (patientParts.length < 2) {
@@ -2597,7 +2617,7 @@ export class Secretary implements OnInit, OnDestroy {
     const formPayload = {
       requesterType,
       studentPrice: requesterType === 'student' ? Number(d.studentPrice || 0) : 0,
-      studentNumber: requesterType === 'student' ? toLatinDigits(d.studentNumber).trim() : undefined,
+      studentNumber: requesterType === 'student' ? normalizeStudentNumber(d.studentNumber) : undefined,
       doctor: docName,
       patient: patientName,
       // Branch (doctors only, optional): printed on the case sheet

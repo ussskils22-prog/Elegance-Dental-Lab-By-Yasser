@@ -53,9 +53,10 @@ describe('print data gets the month number', () => {
   const DentalCase = require('../models/DentalCase');
   const { enrichSheetData } = require('../services/sheetNumber');
   let spy;
+  let kind = 'doctor';
   beforeEach(() => {
     spy = jest.spyOn(DentalCase, 'findOne').mockReturnValue({
-      select: () => ({ lean: async () => ({ _id: 'x', createdAt: new Date(), notes: '', sheetNo: '3/12' }) }),
+      select: () => ({ lean: async () => ({ _id: 'x', createdAt: new Date(), notes: '', sheetNo: '3/12', requesterType: kind, studentNumber: '01012345678' }) }),
     });
   });
   afterEach(() => spy.mockRestore());
@@ -69,6 +70,18 @@ describe('print data gets the month number', () => {
     const r = await enrichSheetData({ caseNumber: 'CASE-2026-00123', jobKind: 'sticker' });
     expect(r.sheetNo).toBe('3/12');
     expect(r.jobKind).toBe('sticker');
+  });
+
+  test('sheet says who the case is for, with the student number for students', async () => {
+    kind = 'student';
+    const s = await enrichSheetData({ caseNumber: 'CASE-2026-00123' });
+    expect(s.requesterType).toBe('student');
+    expect(s.studentNumber).toBe('01012345678');
+    kind = 'lab';
+    const l = await enrichSheetData({ caseNumber: 'CASE-2026-00123' });
+    expect(l.requesterType).toBe('lab');
+    expect(l.studentNumber).toBe('');
+    kind = 'doctor';
   });
 
   test('receipts and reports are left alone', async () => {

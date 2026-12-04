@@ -1243,6 +1243,15 @@ async function generatePdf(html, outputPath, kind) {
 // Pre-warm as soon as agent starts (don't wait for first job)
 warmPdfBrowser();
 
+/** Sheet header for doctor / student / lab cases. Old servers send no requesterType → doctor wording, no kind row. */
+function requesterInfo(c) {
+  const t = String(c?.requesterType || '');
+  if (t === 'student') return { kind: 'طالب', title: 'بيانات الطالب والمريض', nameLabel: 'الطالب', isStudent: true };
+  if (t === 'lab') return { kind: 'معمل', title: 'بيانات المعمل والمريض', nameLabel: 'المعمل', isStudent: false };
+  if (t === 'doctor') return { kind: 'دكتور', title: 'بيانات الطبيب والمريض', nameLabel: 'الطبيب', isStudent: false };
+  return { kind: '', title: 'بيانات الطبيب والمريض', nameLabel: 'الطبيب', isStudent: false };
+}
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -1413,6 +1422,8 @@ async function buildPrintHtml(c) {
   </div>`;
   }
 
+  // Who the case is for (the server adds requesterType / studentNumber)
+  const requester = requesterInfo(c);
   return `<!DOCTYPE html>
 <html dir="rtl" lang="ar">
 <head>
@@ -1534,6 +1545,7 @@ async function buildPrintHtml(c) {
       font-size: 10px; color: #000; direction: ltr;
     }
     .footer-lab { font-weight: 700; color: #000; font-size: 11px; }
+    .requester-kind { font-weight: 900; }
     .footer-date { color: #000; font-size: 10px; direction: rtl; }
   </style>
 </head>
@@ -1542,8 +1554,10 @@ async function buildPrintHtml(c) {
   ${c.sheetNo ? `<div class="sheet-no">${escapeHtml(c.sheetNo)}</div>` : ''}
   ${barcodeBlock}
   <div class="section">
-    <div class="section-title">بيانات الطبيب والمريض</div>
-    <div class="row"><span class="label">الطبيب</span><span class="value">${escapeHtml(c.doctor || '—')}</span></div>
+    <div class="section-title">${escapeHtml(requester.title)}</div>
+    ${requester.kind ? `<div class="row"><span class="label">صاحب الحالة</span><span class="value requester-kind">${escapeHtml(requester.kind)}</span></div>` : ''}
+    <div class="row"><span class="label">${escapeHtml(requester.nameLabel)}</span><span class="value">${escapeHtml(c.doctor || '—')}</span></div>
+    ${requester.isStudent ? `<div class="row"><span class="label">رقم الطالب</span><span class="value" style="direction:ltr;unicode-bidi:isolate">${escapeHtml(c.studentNumber || '—')}</span></div>` : ''}
     <div class="row"><span class="label">المريض</span><span class="value">${escapeHtml(c.patient || '—')}</span></div>
     <div class="row"><span class="label">الفرع</span><span class="value">${escapeHtml(c.branch || '—')}</span></div>
     <div class="row"><span class="label">ميعاد التسليم</span><span class="value" style="direction:ltr;unicode-bidi:isolate">${escapeHtml(c.deliveryText || '—')}</span></div>

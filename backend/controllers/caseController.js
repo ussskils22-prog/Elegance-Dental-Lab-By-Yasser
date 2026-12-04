@@ -2519,7 +2519,16 @@ exports.updateCase = async (req, res) => {
     if (patientEmail !== undefined) dentalCase.patientEmail = String(patientEmail).toLowerCase();
     if (patientPhone !== undefined) dentalCase.patientPhone = patientPhone;
     if (req.body?.studentNumber !== undefined && !isClientPortalRole(req.user?.role)) {
-      dentalCase.studentNumber = normalizeStudentNumber(req.body.studentNumber);
+      const nextStudentNumber = normalizeStudentNumber(req.body.studentNumber);
+      // Empty keeps old cases editable; a written number must be a real Egyptian mobile
+      if (nextStudentNumber && !isValidStudentNumber(nextStudentNumber)) {
+        return res.status(400).json({
+          success: false,
+          code: 'STUDENT_NUMBER_REQUIRED',
+          message: STUDENT_NUMBER_REQUIRED_MESSAGE,
+        });
+      }
+      dentalCase.studentNumber = nextStudentNumber;
     }
     if (requesterType !== undefined) {
       dentalCase.requesterType =
