@@ -624,7 +624,7 @@ async function processQueue() {
         setJobPhase(job.jobId, 'sent');
         const ok = await labelSticker.printLabel(
           { sheetNo: job.printData?.sheetNo, caseNumber: job.printData?.caseNumber },
-          { generatePdf, printPdf, runSerializedPrint }
+          { runSerializedPrint }
         );
         if (ok) {
           completedIds.add(job.jobId);
@@ -707,7 +707,7 @@ async function processQueue() {
         if (labelSticker.enabled()) {
           void labelSticker.printLabel(
             { sheetNo: job.printData?.sheetNo, caseNumber: job.printData?.caseNumber },
-            { generatePdf, printPdf, runSerializedPrint }
+            { runSerializedPrint }
           );
         } else if (job.printData?.sheetNo) {
           void sticker.printSticker(job.printData.sheetNo);
@@ -1125,7 +1125,6 @@ async function warmPdfBrowser() {
 }
 
 function pdfPaper(kind) {
-  if (kind === 'label') return labelSticker.pdfOptions();
   if (kind === 'report') {
     // Margins come from the page's own @page rule (same numbers the screen uses to count pages)
     return { format: 'A4', printBackground: true, preferCSSPageSize: true };

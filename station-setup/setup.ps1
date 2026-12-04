@@ -166,12 +166,12 @@ $cmbSize = New-Object System.Windows.Forms.ComboBox
 $cmbSize.DropDownStyle = 'DropDownList'
 $cmbSize.SetBounds(160, 128, 160, 30)
 $cmbSize.RightToLeft = 'No'
-foreach ($sz in @('50x30', '40x30', '50x25', '60x40', '40x25', '30x20')) { [void]$cmbSize.Items.Add($sz) }
+foreach ($sz in @('50x40', '50x30', '40x30', '50x25', '60x40', '40x25')) { [void]$cmbSize.Items.Add($sz) }
 $printPanel.Controls.Add($cmbSize)
 
 $labelPick = if ($oldCfg -and $oldCfg.LABEL_PRINTER_NAME -and ($printers -contains $oldCfg.LABEL_PRINTER_NAME)) { $oldCfg.LABEL_PRINTER_NAME } else { $printers | Where-Object { $_ -match 'Q371|Label|Barcode|TSC|Godex|Zebra' } | Select-Object -First 1 }
 if ($labelPick) { $cmbLabel.SelectedItem = $labelPick } else { $cmbLabel.SelectedIndex = 0 }
-$sizePick = if ($oldCfg -and $oldCfg.LABEL_WIDTH_MM -and $oldCfg.LABEL_HEIGHT_MM) { "$($oldCfg.LABEL_WIDTH_MM)x$($oldCfg.LABEL_HEIGHT_MM)" } else { '50x30' }
+$sizePick = if ($oldCfg -and $oldCfg.LABEL_WIDTH_MM -and $oldCfg.LABEL_HEIGHT_MM) { "$($oldCfg.LABEL_WIDTH_MM)x$($oldCfg.LABEL_HEIGHT_MM)" } else { '50x40' }
 if ($cmbSize.Items.Contains($sizePick)) { $cmbSize.SelectedItem = $sizePick } else { $cmbSize.SelectedIndex = 0 }
 
 $lblCode = New-Object System.Windows.Forms.Label
