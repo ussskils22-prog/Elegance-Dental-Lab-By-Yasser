@@ -163,10 +163,18 @@ const POLL_INTERVAL_MS = Number(config.POLL_INTERVAL_MS) || 20000;
 const LAB_NAME = String(config.LAB_NAME || 'OCCLA Dental Lab').trim() || 'OCCLA Dental Lab';
 const PRINTER_CHECK_MS = Number(config.PRINTER_CHECK_MS) || 10000;
 
+// Small Bluetooth sticker printer: the sheet number (3/12) for the case box, after each sheet
+const sticker = require('./sticker');
+sticker.init(config);
+// USB label printer (Xprinter XP-Q371U…): number on top + case barcode under it. Wins over Bluetooth.
+const labelSticker = require('./labelSticker');
+labelSticker.init(config);
+
 console.log('🖨️  Elegance Print Agent starting...');
 console.log(`   Server  : ${SERVER_URL}`);
 console.log(`   Printer : ${PRINTER_NAME}`);
 console.log(`   Receipt : ${RECEIPT_PRINTER_NAME}`);
+console.log(`   Label   : ${labelSticker.enabled() ? labelSticker.labelStatus().printer + " (" + labelSticker.labelStatus().size + " mm)" : "(off — Bluetooth sticker)"}`);
 console.log(`   Poll    : every ${POLL_INTERVAL_MS / 1000}s`);
 console.log('   Handoff : Sumatra return (no spooler wait — keeps the HP fast)');
 console.log(`   Receipt check: every ${Math.max(PRINTER_CHECK_MS, 30000) / 1000}s`);
@@ -202,6 +210,8 @@ function writeAgentState(connected) {
         printerDown,
         authError,
         lastError,
+        sticker: sticker.stickerStatus(),
+        label: labelSticker.labelStatus(),
         ts: new Date().toISOString(),
       }),
       'utf8'
@@ -660,6 +670,17 @@ async function processQueue() {
       // Don't await HTTP — paper is already printing
       reportStatus(job.jobId, 'done').catch(() => {});
       fs.unlink(pdfPath, () => {});
+      // Case sheet → sticker with the same number for the box (never blocks the queue)
+      if (!isReceipt && !isReport) {
+        if (labelSticker.enabled()) {
+          void labelSticker.printLabel(
+            { sheetNo: job.printData?.sheetNo, caseNumber: job.printData?.caseNumber },
+            { generatePdf, printPdf, runSerializedPrint }
+          );
+        } else if (job.printData?.sheetNo) {
+          void sticker.printSticker(job.printData.sheetNo);
+        }
+      }
     } catch (err) {
       console.error(`   ❌ Print failed:`, err.message);
       if (completedIds.has(job.jobId)) {
@@ -963,8 +984,8 @@ function getLocalBrowserPath() {
   return undefined;
 }
 
-function printPdf(pdfPath, printerName) {
-  const options = {};
+function printPdf(pdfPath, printerName, extra = {}) {
+  const options = { ...extra };
   const name = String(printerName || PRINTER_NAME || '').trim();
   if (name) options.printer = name;
   return print(pdfPath, options);
@@ -1070,6 +1091,7 @@ async function warmPdfBrowser() {
 }
 
 function pdfPaper(kind) {
+  if (kind === 'label') return labelSticker.pdfOptions();
   if (kind === 'report') {
     // Margins come from the page's own @page rule (same numbers the screen uses to count pages)
     return { format: 'A4', printBackground: true, preferCSSPageSize: true };

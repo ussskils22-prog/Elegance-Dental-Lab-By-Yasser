@@ -77,7 +77,7 @@ $form.RightToLeftLayout = $true
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedDialog'
 $form.MaximizeBox = $false
-$form.ClientSize = New-Object System.Drawing.Size(540, 560)
+$form.ClientSize = New-Object System.Drawing.Size(540, 640)
 $form.Font = $font
 $form.BackColor = [System.Drawing.Color]::White
 
@@ -107,7 +107,7 @@ foreach ($k in $kinds) {
 }
 
 $printPanel = New-Object System.Windows.Forms.Panel
-$printPanel.SetBounds(20, 232, 500, 110)
+$printPanel.SetBounds(20, 232, 500, 190)
 $form.Controls.Add($printPanel)
 
 $printers = @()
@@ -145,9 +145,38 @@ if ($sheetPick) { $cmbSheet.SelectedItem = $sheetPick } elseif ($cmbSheet.Items.
 $recPick = if ($oldCfg -and $oldCfg.RECEIPT_PRINTER_NAME -and ($printers -contains $oldCfg.RECEIPT_PRINTER_NAME)) { $oldCfg.RECEIPT_PRINTER_NAME } else { $printers | Where-Object { $_ -match 'XP-Q808K|80mm|POS|Receipt' } | Select-Object -First 1 }
 if ($recPick) { $cmbRec.SelectedItem = $recPick } else { $cmbRec.SelectedIndex = 0 }
 
+# Sticker printer (USB label printer, e.g. Xprinter XP-Q371U): sheet number + case barcode
+$lblLabel = New-Object System.Windows.Forms.Label
+$lblLabel.Text = 'طابعة الستيكر:'
+$lblLabel.SetBounds(0, 90, 150, 28)
+$printPanel.Controls.Add($lblLabel)
+$cmbLabel = New-Object System.Windows.Forms.ComboBox
+$cmbLabel.DropDownStyle = 'DropDownList'
+$cmbLabel.SetBounds(160, 86, 340, 30)
+$cmbLabel.RightToLeft = 'No'
+[void]$cmbLabel.Items.Add('(مفيش)')
+foreach ($p in $printers) { [void]$cmbLabel.Items.Add($p) }
+$printPanel.Controls.Add($cmbLabel)
+
+$lblSize = New-Object System.Windows.Forms.Label
+$lblSize.Text = 'مقاس الستيكر (مم):'
+$lblSize.SetBounds(0, 132, 150, 28)
+$printPanel.Controls.Add($lblSize)
+$cmbSize = New-Object System.Windows.Forms.ComboBox
+$cmbSize.DropDownStyle = 'DropDownList'
+$cmbSize.SetBounds(160, 128, 160, 30)
+$cmbSize.RightToLeft = 'No'
+foreach ($sz in @('50x30', '40x30', '50x25', '60x40', '40x25', '30x20')) { [void]$cmbSize.Items.Add($sz) }
+$printPanel.Controls.Add($cmbSize)
+
+$labelPick = if ($oldCfg -and $oldCfg.LABEL_PRINTER_NAME -and ($printers -contains $oldCfg.LABEL_PRINTER_NAME)) { $oldCfg.LABEL_PRINTER_NAME } else { $printers | Where-Object { $_ -match 'Q371|Label|Barcode|TSC|Godex|Zebra' } | Select-Object -First 1 }
+if ($labelPick) { $cmbLabel.SelectedItem = $labelPick } else { $cmbLabel.SelectedIndex = 0 }
+$sizePick = if ($oldCfg -and $oldCfg.LABEL_WIDTH_MM -and $oldCfg.LABEL_HEIGHT_MM) { "$($oldCfg.LABEL_WIDTH_MM)x$($oldCfg.LABEL_HEIGHT_MM)" } else { '50x30' }
+if ($cmbSize.Items.Contains($sizePick)) { $cmbSize.SelectedItem = $sizePick } else { $cmbSize.SelectedIndex = 0 }
+
 $lblCode = New-Object System.Windows.Forms.Label
 $lblCode.Text = '2. كود الربط (من شاشة الأدمن ← أجهزة المعمل):'
-$lblCode.SetBounds(20, 350, 500, 28)
+$lblCode.SetBounds(20, 430, 500, 28)
 $form.Controls.Add($lblCode)
 
 $txtCode = New-Object System.Windows.Forms.TextBox
@@ -155,16 +184,16 @@ $txtCode.Font = New-Object System.Drawing.Font('Segoe UI', 20, [System.Drawing.F
 $txtCode.TextAlign = 'Center'
 $txtCode.RightToLeft = 'No'
 $txtCode.MaxLength = 9
-$txtCode.SetBounds(140, 380, 260, 44)
+$txtCode.SetBounds(140, 460, 260, 44)
 $form.Controls.Add($txtCode)
 
 $lblHint = New-Object System.Windows.Forms.Label
 $lblHint.ForeColor = [System.Drawing.Color]::DimGray
-$lblHint.SetBounds(20, 428, 500, 24)
+$lblHint.SetBounds(20, 508, 500, 24)
 $form.Controls.Add($lblHint)
 
 $status = New-Object System.Windows.Forms.Label
-$status.SetBounds(20, 456, 500, 48)
+$status.SetBounds(20, 536, 500, 48)
 $status.ForeColor = [System.Drawing.Color]::FromArgb(15, 110, 86)
 $form.Controls.Add($status)
 
@@ -174,7 +203,7 @@ $btn.Font = New-Object System.Drawing.Font('Segoe UI', 12, [System.Drawing.FontS
 $btn.BackColor = [System.Drawing.Color]::FromArgb(15, 110, 86)
 $btn.ForeColor = [System.Drawing.Color]::White
 $btn.FlatStyle = 'Flat'
-$btn.SetBounds(190, 508, 160, 42)
+$btn.SetBounds(190, 588, 160, 42)
 $form.Controls.Add($btn)
 $form.AcceptButton = $btn
 
@@ -270,6 +299,10 @@ function Write-Configs($kind, $token) {
     Set-Prop $sup 'PRINTER_NAME' ([string]$cmbSheet.SelectedItem)
     $rec = [string]$cmbRec.SelectedItem
     Set-Prop $sup 'RECEIPT_PRINTER_NAME' $(if ($cmbRec.SelectedIndex -le 0) { '' } else { $rec })
+    Set-Prop $sup 'LABEL_PRINTER_NAME' $(if ($cmbLabel.SelectedIndex -le 0) { '' } else { [string]$cmbLabel.SelectedItem })
+    $sz = ([string]$cmbSize.SelectedItem).Split('x')
+    Set-Prop $sup 'LABEL_WIDTH_MM' ([int]$sz[0])
+    Set-Prop $sup 'LABEL_HEIGHT_MM' ([int]$sz[1])
   } else {
     $n = $kind.Substring(7)
     $label = ($kinds | Where-Object { $_.Key -eq $kind }).Text
