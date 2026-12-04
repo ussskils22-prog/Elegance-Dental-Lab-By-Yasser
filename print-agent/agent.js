@@ -1276,11 +1276,22 @@ async function buildBarcodeDataUrl(text) {
   return `data:image/png;base64,${png.toString('base64')}`;
 }
 
+/** 4/12/2026 — Cairo date, no leading zeros. */
+function sheetPrintDate(when = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Cairo', day: 'numeric', month: 'numeric', year: 'numeric',
+    }).formatToParts(when);
+    const get = (t) => parts.find((p) => p.type === t)?.value || '';
+    return `${Number(get('day'))}/${Number(get('month'))}/${get('year')}`;
+  } catch (_) {
+    return `${when.getDate()}/${when.getMonth() + 1}/${when.getFullYear()}`;
+  }
+}
+
 async function buildPrintHtml(c) {
-  const now = new Date();
-  const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
-  const dateStr = now.toLocaleDateString('en-GB');
-  const printDate = c.printDate || `${timeStr} ${dateStr}`;
+  // Day the sheet is printed, e.g. 4/12/2026 — shown above the barcode
+  const sheetDate = sheetPrintDate(new Date());
   const workTypeDisplay = c.workType || '—';
   const quantity = c.caseType === 'Empty' ? 0 : (c.quantity || 0);
   const caseNumber = String(c.caseNumber || '').trim();
@@ -1416,6 +1427,7 @@ async function buildPrintHtml(c) {
     }
     barcodeBlock = `
   <div class="barcode-block">
+    <div class="print-date">${escapeHtml(sheetDate)}</div>
     ${barcodeDataUrl ? `<img class="barcode-img" src="${barcodeDataUrl}" alt="Barcode ${escapeHtml(caseNumber)}" />` : ''}
     <div class="barcode-code-text">${escapeHtml(caseNumber)}</div>
     <div class="barcode-hint">امسح الباركود لنقل الحالة بين المحطات</div>
@@ -1459,6 +1471,10 @@ async function buildPrintHtml(c) {
     .barcode-block {
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       margin: 0 auto 6px; padding: 0;
+    }
+    .print-date {
+      margin-bottom: 4mm; font-size: 14px; font-weight: 800; line-height: 1;
+      direction: ltr; unicode-bidi: isolate;
     }
     .barcode-img {
       width: 210px; height: 48px; object-fit: contain;
@@ -1546,7 +1562,6 @@ async function buildPrintHtml(c) {
     }
     .footer-lab { font-weight: 700; color: #000; font-size: 11px; }
     .requester-kind { font-weight: 900; }
-    .footer-date { color: #000; font-size: 10px; direction: rtl; }
   </style>
 </head>
 <body>
@@ -1579,7 +1594,6 @@ async function buildPrintHtml(c) {
   </div>
   <div class="footer">
     <span class="footer-lab">${escapeHtml(LAB_NAME)}</span>
-    <span class="footer-date">تاريخ الطباعة: ${escapeHtml(printDate)}</span>
   </div>
   </div>
 </body>
