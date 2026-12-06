@@ -9,14 +9,14 @@
  *
  * config.json:
  *   LABEL_PRINTER_NAME   Windows printer name (empty = off; the Bluetooth sticker is used instead)
- *   LABEL_WIDTH_MM       label width across the printer, default 50
+ *   LABEL_WIDTH_MM       label width across the printer, default 55
  *   LABEL_HEIGHT_MM      label length, default 40
- *   LABEL_SHIFT_DOTS     move the whole print up (negative) / down, in dots (8 dots = 1 mm), default -144
+ *   LABEL_SHIFT_DOTS     move the whole print up (negative) / down, in dots (8 dots = 1 mm), default 0
  */
 
 const DOTS_PER_MM = 8; // 203 dpi
-// Tested on the lab's XP-Q371U with 50×40 mm labels (4 Dec 2026)
-const DEFAULTS = { width: 50, height: 40, shift: -144 };
+// Tested on the lab's XP-Q371U with 55×40 mm labels after the printer measured the roll (6 Dec 2026)
+const DEFAULTS = { width: 55, height: 40, shift: 0 };
 
 let cfg = { printer: '', ...DEFAULTS };
 let lastResult = { ok: null, at: null, error: '' };
@@ -67,30 +67,29 @@ function buildLabelTspl({ sheetNo, caseNumber }, size = cfg) {
   const no = tsplText(sheetNo);
   const code = tsplText(caseNumber);
   const lines = [
-    // Printable area is 8 mm longer than the label so the number can sit higher (shift) without
-    // cutting the barcode — this is the layout that came out right on the real labels.
-    `SIZE ${size.width} mm,${size.height + 8} mm`,
-    'GAP 2 mm,0 mm',
+    `SIZE ${size.width} mm,${size.height} mm`,
+    'GAP 3 mm,0 mm',
     'DIRECTION 1',
     'REFERENCE 0,0',
     `SHIFT ${size.shift}`,
+    'OFFSET 0 mm',
     'CLS',
   ];
   if (no) {
-    // Font "5" is 32×48 dots; ×2 → 64 dots a character. Smaller if the number is long.
-    const mul = no.length * 64 <= w - 16 ? 2 : 1;
-    const x = Math.max(0, Math.round((w - no.length * 32 * mul) / 2));
-    lines.push(`TEXT ${x},14,"5",0,${mul},${mul},"${no}"`);
+    // Font "4" is 24×32 dots; ×2 → 48 dots a character. Smaller if the number is long.
+    const mul = no.length * 48 <= w - 16 ? 2 : 1;
+    const x = Math.max(0, Math.round((w - no.length * 24 * mul) / 2));
+    lines.push(`TEXT ${x},32,"4",0,${mul},${mul},"${no}"`);
   }
-  lines.push(`BAR 16,202,${w - 32},3`);
+  lines.push(`BAR 24,108,${w - 48},3`);
   if (code) {
     const modules = code128Modules(code);
     const narrow = modules * 2 <= w - 8 ? 2 : 1; // wide bars when they fit
     const x = Math.max(0, Math.round((w - modules * narrow) / 2));
-    lines.push(`BARCODE ${x},218,"128",120,0,0,${narrow},${narrow},"${code}"`);
+    lines.push(`BARCODE ${x},122,"128",112,0,0,${narrow},${narrow},"${code}"`);
     // Font "3" is 16×24 dots a character
     const tx = Math.max(0, Math.round((w - code.length * 16) / 2));
-    lines.push(`TEXT ${tx},348,"3",0,1,1,"${code}"`);
+    lines.push(`TEXT ${tx},244,"3",0,1,1,"${code}"`);
   }
   lines.push('PRINT 1,1');
   return lines.join('\r\n') + '\r\n';
