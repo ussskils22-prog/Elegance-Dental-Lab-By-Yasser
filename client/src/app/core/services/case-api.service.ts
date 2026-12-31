@@ -3,6 +3,48 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { apiBaseUrl } from '../api/api.config';
 
+export interface NotebookCase {
+  id: string;
+  caseNumber: string;
+  sheetNo: string;
+  patient: string;
+  doctor: string;
+  caseType: string;
+  stage: string;
+  completed: boolean;
+  exitedDay: string;
+  createdDay: string;
+}
+
+/** One line of the exit notebook with the case it most likely means. */
+export interface NotebookRow {
+  index: number;
+  doctor: string;
+  patient: string;
+  units: number | null;
+  type: string;
+  note: string;
+  status: 'match' | 'review' | 'exited' | 'none';
+  caseId: string | null;
+  exitedCase: NotebookCase | null;
+  candidates: { id: string; score: number }[];
+}
+
+export interface NotebookPreview {
+  date: string;
+  truncated: boolean;
+  skipped: string[];
+  rows: NotebookRow[];
+  openCases: NotebookCase[];
+}
+
+export interface NotebookExitResult {
+  caseId: string;
+  caseNumber: string;
+  ok: boolean;
+  message: string;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -193,6 +235,22 @@ export class CaseApiService {
   // Exit completed case (Secretary/Admin)
   exitCase(id: string): Observable<any> {
     return this.http.put(`${this.apiUrl}/${id}/exit`, {});
+  }
+
+  /** Read-only: pasted notebook page → suggested cases */
+  previewNotebookExit(text: string): Observable<NotebookPreview> {
+    return this.http.post<NotebookPreview>(`${this.apiUrl}/notebook-exit/preview`, { text });
+  }
+
+  confirmNotebookExit(
+    date: string,
+    items: { caseId: string; allowUnfinished: boolean }[],
+    notifyDoctors: boolean
+  ): Observable<{ exited: number; results: NotebookExitResult[] }> {
+    return this.http.post<{ exited: number; results: NotebookExitResult[] }>(
+      `${this.apiUrl}/notebook-exit/confirm`,
+      { date, items, notifyDoctors }
+    );
   }
 
   /** إرجاع حالة منتهية لعمود «محتاجة تعديل» (سكرتير / أدمن) */

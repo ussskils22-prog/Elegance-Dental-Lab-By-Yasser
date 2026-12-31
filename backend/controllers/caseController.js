@@ -384,10 +384,6 @@ function normalizeDoctorKey(name) {
     .toLowerCase();
 }
 
-function escapeRegex(value) {
-  return String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 /** Portal ownership: account id first, exact name only for rows not linked yet. */
 function portalDoctorClause(doctorFullName, doctorId) {
   const name = String(doctorFullName || '').trim();
@@ -2161,6 +2157,135 @@ exports.requestRevision = async (req, res) => {
   }
 };
 
+/**
+ * Everything that happens when a case leaves the lab: frozen bill, stock, audit, live updates.
+ * Shared by the exit button and the exit notebook.
+ * allowUnfinished: close a case that never reached «منتهية» on the system (it already left on paper).
+ */
+async function performExit(
+  dentalCase,
+  user,
+  { exitedAt = new Date(), allowUnfinished = false, notify = true, auditNote = '' } = {}
+) {
+  let note = auditNote;
+  const exitGate = assertCanExit(dentalCase);
+  if (!exitGate.ok) {
+    if (!allowUnfinished || isExitedCase(dentalCase)) return exitGate;
+    note = [auditNote, `خرجت من مرحلة ${dentalCase.currentStage}`].filter(Boolean).join(' — ');
+    dentalCase.stageTimestamps.completed = exitedAt;
+  }
+
+  dentalCase.status = 'exited';
+  dentalCase.currentStage = 'exited';
+  dentalCase.stageTimestamps.exited = exitedAt;
+  await stampOriginalEntryFromHistory(dentalCase);
+
+  // Freeze doctor bill at exit (stop live reprice rewriting history)
+  try {
+    const DoctorPricing = require('../models/DoctorPricing');
+    const {
+      calculateCaseCostBreakdownAsync,
+      mergePricesForDoctor,
+      parseNotesMeta,
+    } = require('../services/casePricingService');
+    const meta = parseNotesMeta(dentalCase.notes || '');
+    const doctorName = String(
+      dentalCase.referringDoctor || meta.doctor || meta.doctorName || ''
+    ).trim();
+    const pricings = await DoctorPricing.find().lean();
+    const doctorPrices = mergePricesForDoctor(pricings, doctorName);
+    const breakdown = await calculateCaseCostBreakdownAsync(
+      dentalCase.caseType,
+      dentalCase.notes,
+      doctorPrices
+    );
+    const liveTotal = Number(breakdown.total) || 0;
+    const stored = Number(dentalCase.salaryAmount) || 0;
+    const revenue = stored > 0 ? stored : liveTotal;
+    dentalCase.salaryAmount = revenue;
+    dentalCase.revenueAmount = revenue;
+    dentalCase.billSnapshot = {
+      doctorName,
+      pricedAt: new Date().toISOString(),
+      quantity: breakdown.quantity || 0,
+      unitPrice: breakdown.unitPrice || 0,
+      total: revenue,
+      lines: breakdown.lines || [],
+      priceSource: doctorPrices ? 'doctor-pricing' : 'lab-default',
+    };
+  } catch (priceErr) {
+    console.warn('[exit] bill snapshot failed:', dentalCase?.caseNumber, priceErr?.message || priceErr);
+    const revenue = Math.max(0, Number(dentalCase.salaryAmount) || 0);
+    dentalCase.revenueAmount = revenue;
+    dentalCase.billSnapshot = {
+      total: revenue,
+      pricedAt: new Date().toISOString(),
+      priceSource: 'exit-fallback',
+      lines: [],
+    };
+  }
+
+  const revenue = Math.max(0, Number(dentalCase.revenueAmount || dentalCase.salaryAmount) || 0);
+
+  try {
+    const { consumeCaseMaterials, round2 } = require('../services/inventoryService');
+    const consumeResult = await consumeCaseMaterials(dentalCase, user);
+    const cogs =
+      consumeResult && !consumeResult.skipped
+        ? Number(consumeResult.totalCogs) || 0
+        : 0;
+    dentalCase.materialCost = round2(cogs);
+    dentalCase.caseProfit = round2(revenue - cogs);
+  } catch (invErr) {
+    console.warn('[inventory] consume on exit failed:', dentalCase?.caseNumber, invErr?.message || invErr);
+    dentalCase.materialCost = 0;
+    dentalCase.caseProfit = revenue;
+  }
+
+  await dentalCase.save();
+
+  await AuditLog.create({
+    caseId: dentalCase._id,
+    caseNumber: dentalCase.caseNumber,
+    action: 'exited',
+    performedBy: user.id,
+    performedByName: user.fullName,
+    ...(note ? { details: { notes: note } } : {}),
+  });
+
+  await Notification.create({
+    type: 'case_exited',
+    title: 'Case Exited',
+    message: `Case ${dentalCase.caseNumber} has been exited by ${user.fullName}`,
+    caseId: dentalCase._id,
+    caseNumber: dentalCase.caseNumber,
+    relatedUser: user.id,
+    targetAudience: ['all'],
+  });
+
+  emitToAll('case:exited', {
+    caseId: String(dentalCase._id),
+    caseNumber: dentalCase.caseNumber,
+    exitedBy: user.id,
+    timestamp: new Date(),
+  });
+  emitCaseUpdated(dentalCase, user);
+
+  if (notify) {
+    try {
+      const { notifyDoctorCaseStatus } = require('../services/whatsappService');
+      notifyDoctorCaseStatus(dentalCase, 'exited').catch((err) =>
+        console.warn('[whatsapp] exitCase notify failed:', dentalCase?.caseNumber, err?.message || err)
+      );
+    } catch (err) {
+      console.warn('[whatsapp] exitCase notify setup failed:', dentalCase?.caseNumber, err?.message || err);
+    }
+  }
+
+  return { ok: true };
+}
+exports.performExit = performExit;
+
 // Exit completed case (secretary/admin)
 exports.exitCase = async (req, res) => {
   try {
@@ -2174,121 +2299,9 @@ exports.exitCase = async (req, res) => {
       return res.status(403).json({ message: 'Only admin or secretary can exit cases' });
     }
 
-    const exitGate = assertCanExit(dentalCase);
-    if (!exitGate.ok) {
-      return res.status(400).json({ success: false, message: exitGate.message });
-    }
-
-    dentalCase.status = 'exited';
-    dentalCase.currentStage = 'exited';
-    dentalCase.stageTimestamps.exited = new Date();
-    await stampOriginalEntryFromHistory(dentalCase);
-
-    // Freeze doctor bill at exit (stop live reprice rewriting history)
-    try {
-      const DoctorPricing = require('../models/DoctorPricing');
-      const {
-        calculateCaseCostBreakdownAsync,
-        mergePricesForDoctor,
-        parseNotesMeta,
-      } = require('../services/casePricingService');
-      const meta = parseNotesMeta(dentalCase.notes || '');
-      const doctorName = String(
-        dentalCase.referringDoctor || meta.doctor || meta.doctorName || ''
-      ).trim();
-      const pricings = await DoctorPricing.find().lean();
-      const doctorPrices = mergePricesForDoctor(pricings, doctorName);
-      const breakdown = await calculateCaseCostBreakdownAsync(
-        dentalCase.caseType,
-        dentalCase.notes,
-        doctorPrices
-      );
-      const liveTotal = Number(breakdown.total) || 0;
-      const stored = Number(dentalCase.salaryAmount) || 0;
-      const revenue = stored > 0 ? stored : liveTotal;
-      dentalCase.salaryAmount = revenue;
-      dentalCase.revenueAmount = revenue;
-      dentalCase.billSnapshot = {
-        doctorName,
-        pricedAt: new Date().toISOString(),
-        quantity: breakdown.quantity || 0,
-        unitPrice: breakdown.unitPrice || 0,
-        total: revenue,
-        lines: breakdown.lines || [],
-        priceSource: doctorPrices ? 'doctor-pricing' : 'lab-default',
-      };
-    } catch (priceErr) {
-      console.warn('[exit] bill snapshot failed:', dentalCase?.caseNumber, priceErr?.message || priceErr);
-      const revenue = Math.max(0, Number(dentalCase.salaryAmount) || 0);
-      dentalCase.revenueAmount = revenue;
-      dentalCase.billSnapshot = {
-        total: revenue,
-        pricedAt: new Date().toISOString(),
-        priceSource: 'exit-fallback',
-        lines: [],
-      };
-    }
-
-    const revenue = Math.max(0, Number(dentalCase.revenueAmount || dentalCase.salaryAmount) || 0);
-
-    try {
-      const { consumeCaseMaterials, round2 } = require('../services/inventoryService');
-      const consumeResult = await consumeCaseMaterials(dentalCase, req.user);
-      const cogs =
-        consumeResult && !consumeResult.skipped
-          ? Number(consumeResult.totalCogs) || 0
-          : 0;
-      dentalCase.materialCost = round2(cogs);
-      dentalCase.caseProfit = round2(revenue - cogs);
-    } catch (invErr) {
-      console.warn('[inventory] consume on exit failed:', dentalCase?.caseNumber, invErr?.message || invErr);
-      dentalCase.materialCost = 0;
-      dentalCase.caseProfit = revenue;
-    }
-
-    await dentalCase.save();
-
-    await AuditLog.create({
-      caseId: dentalCase._id,
-      caseNumber: dentalCase.caseNumber,
-      action: 'exited',
-      performedBy: req.user.id,
-      performedByName: req.user.fullName,
-    });
-
-    await Notification.create({
-      type: 'case_exited',
-      title: 'Case Exited',
-      message: `Case ${dentalCase.caseNumber} has been exited by ${req.user.fullName}`,
-      caseId: dentalCase._id,
-      caseNumber: dentalCase.caseNumber,
-      relatedUser: req.user.id,
-      targetAudience: ['all'],
-    });
-
-    emitToAll('case:exited', {
-      caseId: String(dentalCase._id),
-      caseNumber: dentalCase.caseNumber,
-      exitedBy: req.user.id,
-      timestamp: new Date(),
-    });
-    emitCaseUpdated(dentalCase, req.user);
-
-    try {
-      const { notifyDoctorCaseStatus } = require('../services/whatsappService');
-      notifyDoctorCaseStatus(dentalCase, 'exited').catch((err) =>
-        console.warn(
-          '[whatsapp] exitCase notify failed:',
-          dentalCase?.caseNumber,
-          err?.message || err
-        )
-      );
-    } catch (err) {
-      console.warn(
-        '[whatsapp] exitCase notify setup failed:',
-        dentalCase?.caseNumber,
-        err?.message || err
-      );
+    const result = await performExit(dentalCase, req.user);
+    if (!result.ok) {
+      return res.status(400).json({ success: false, message: result.message });
     }
 
     return res.status(200).json({

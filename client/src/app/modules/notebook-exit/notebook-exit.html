@@ -1,0 +1,165 @@
+<div class="page" dir="rtl">
+  <header class="top">
+    <app-brand-lockup></app-brand-lockup>
+  </header>
+  <nav class="hub" [attr.aria-label]="'hub.aria' | t">
+    <a routerLink="/secretary/dashboard">{{ 'hub.cases' | t }}</a>
+    <a class="active" routerLink="/secretary/notebook-exit">{{ 'hub.notebookExit' | t }}</a>
+    <a routerLink="/entry/dashboard">{{ 'hub.print' | t }}</a>
+    <a routerLink="/scan">{{ 'hub.scan' | t }}</a>
+  </nav>
+
+  <main>
+    <h1>خروج من الدفتر</h1>
+
+    @if (error()) {
+      <p class="alert" role="alert">{{ error() }}</p>
+    }
+
+    @if (step() === 'paste') {
+      <section class="card">
+        <h2>1. صوّر الصفحة وابعتها لـ Claude</h2>
+        <p class="hint">انسخ الرسالة دي وابعتها مع الصورة في تطبيق Claude:</p>
+        <pre class="prompt">{{ prompt }}</pre>
+        <button type="button" class="btn" (click)="copyPrompt()">{{ copied() ? 'اتنسخت ✓' : 'انسخ الرسالة' }}</button>
+      </section>
+      <section class="card">
+        <label for="nb-text"><h2>2. الصق رد Claude هنا</h2></label>
+        <textarea
+          id="nb-text"
+          rows="10"
+          [(ngModel)]="text"
+          placeholder="التاريخ: 28/12&#10;الدكتور | المريض | العدد | النوع | ملاحظة"
+        ></textarea>
+        <button type="button" class="btn primary" [disabled]="busy() || !text.trim()" (click)="preview()">
+          {{ busy() ? 'جاري المطابقة…' : 'طابق مع الحالات' }}
+        </button>
+        <p class="hint">مفيش حاجة هتخرج في الخطوة دي. هتراجع الأول.</p>
+      </section>
+    }
+
+    @if (step() === 'review') {
+      <section class="card bar">
+        <label>
+          تاريخ الخروج
+          <input type="date" [max]="today" [ngModel]="date()" (ngModelChange)="date.set($event)" />
+        </label>
+        <p class="counts">
+          <span class="tag match">{{ counts().match }} مطابقة</span>
+          <span class="tag review">{{ counts().review }} محتاجة اختيار</span>
+          <span class="tag exited">{{ counts().exited }} خرجت قبل كدا</span>
+          <span class="tag none">{{ counts().none }} مش موجودة</span>
+        </p>
+        @if (!date()) {
+          <p class="alert">التاريخ مش مقروء من الصفحة — اختاره بنفسك</p>
+        }
+        @if (truncated()) {
+          <p class="alert">النص فيه أكتر من 100 حالة. دي أول 100 بس، والباقي الصقه بعدين.</p>
+        }
+        @if (skipped().length) {
+          <details>
+            <summary>{{ skipped().length }} سطر ما اتقراش كحالة</summary>
+            @for (line of skipped(); track $index) {
+              <p class="hint">{{ line }}</p>
+            }
+          </details>
+        }
+      </section>
+
+      <ul class="rows">
+        @for (r of rows(); track r.index) {
+          <li class="card row" [class.on]="r.checked">
+            <div class="paper">
+              <label class="pick">
+                <input
+                  type="checkbox"
+                  [checked]="r.checked"
+                  [disabled]="!r.chosenId"
+                  (change)="toggle(r, $any($event.target).checked)"
+                  [attr.aria-label]="'خروج ' + r.patient"
+                />
+                <strong>{{ r.index + 1 }}. {{ r.doctor }} — {{ r.patient }}</strong>
+              </label>
+              <span class="hint">{{ r.units ?? '؟' }} · {{ r.type || '؟' }}{{ r.note ? ' · ' + r.note : '' }}</span>
+              @switch (r.status) {
+                @case ('match') { <span class="tag match">مطابقة</span> }
+                @case ('review') { <span class="tag review">اختار الحالة</span> }
+                @case ('exited') { <span class="tag exited">خرجت قبل كدا</span> }
+                @default { <span class="tag none">مش موجودة</span> }
+              }
+            </div>
+
+            @if (r.exitedCase; as x) {
+              <p class="hint">خرجت يوم {{ x.exitedDay }}: {{ x.doctor }} — {{ x.patient }} · {{ x.caseType }}</p>
+            }
+
+            <div class="system">
+              <select
+                [ngModel]="r.chosenId"
+                (ngModelChange)="choose(r, $event)"
+                [attr.aria-label]="'الحالة على السيستم للسطر ' + (r.index + 1)"
+              >
+                <option value="">— مفيش حالة مختارة —</option>
+                @for (c of optionsFor(r); track c.id) {
+                  <option [value]="c.id">{{ caseLabel(c) }}</option>
+                }
+              </select>
+              <input
+                type="search"
+                placeholder="دور بالاسم أو الرقم"
+                [ngModel]="r.search"
+                (ngModelChange)="setSearch(r, $event)"
+                [attr.aria-label]="'بحث للسطر ' + (r.index + 1)"
+              />
+            </div>
+
+            @if (caseOf(r.chosenId); as c) {
+              <p class="chosen">
+                {{ c.doctor }} — {{ c.patient }} · {{ c.caseType }} · <bdi>{{ c.sheetNo || c.caseNumber }}</bdi>
+              </p>
+              @if (!c.completed) {
+                <p class="warn">لسه في مرحلة «{{ stageLabel(c) }}». علّم عليها لو خرجت فعلاً.</p>
+              }
+              @if (date() && c.createdDay > date()) {
+                <p class="warn">الحالة اتسجلت يوم {{ c.createdDay }}، بعد تاريخ الصفحة.</p>
+              }
+            }
+            @if (isDuplicate(r)) {
+              <p class="alert">نفس الحالة مختارة في سطر تاني</p>
+            }
+          </li>
+        }
+      </ul>
+
+      <footer class="confirm">
+        <label class="pick">
+          <input type="checkbox" [(ngModel)]="notifyDoctors" />
+          ابعت واتساب للدكاترة
+        </label>
+        <button type="button" class="btn" [disabled]="busy()" (click)="step.set('paste')">رجوع</button>
+        <button
+          type="button"
+          class="btn primary"
+          [disabled]="busy() || !selected().length || !date() || hasDuplicates()"
+          (click)="confirmExit()"
+        >
+          {{ busy() ? 'جاري الإخراج…' : 'خرّج ' + selected().length + ' حالة' }}
+        </button>
+      </footer>
+    }
+
+    @if (step() === 'done') {
+      <section class="card">
+        <h2>خرجت {{ results().length - failed().length }} حالة بتاريخ {{ date() }}</h2>
+        @if (failed().length) {
+          <p class="alert">{{ failed().length }} حالة ما خرجتش:</p>
+          @for (f of failed(); track f.caseId) {
+            <p><bdi>{{ f.caseNumber || f.caseId }}</bdi>: {{ f.message }}</p>
+          }
+        }
+        <button type="button" class="btn primary" (click)="restart()">صفحة تانية</button>
+        <a class="btn" routerLink="/secretary/dashboard">الحالات</a>
+      </section>
+    }
+  </main>
+</div>

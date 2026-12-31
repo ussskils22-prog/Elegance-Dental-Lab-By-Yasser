@@ -52,6 +52,11 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       { path: 'dashboard', component: Secretary },
       { path: 'stats', component: SecretaryDashboardComponent },
+      {
+        path: 'notebook-exit',
+        loadComponent: () =>
+          import('./modules/notebook-exit/notebook-exit').then((m) => m.NotebookExitComponent),
+      },
     ],
   },
 

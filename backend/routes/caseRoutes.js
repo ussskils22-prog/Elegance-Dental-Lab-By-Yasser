@@ -2,6 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const { body } = require('express-validator');
 const caseController = require('../controllers/caseController');
+const notebookExitController = require('../controllers/notebookExitController');
 const { authenticate, authorize } = require('../middleware/auth');
 const { uploadCaseImage, uploadCasePly } = require('../middleware/upload');
 
@@ -79,6 +80,10 @@ router.post(
   authorize('admin', 'secretary', 'designer', 'finisher', 'scanner1', 'scanner2', 'scanner3'),
   caseController.scanAtStation
 );
+
+// Exit notebook: pasted page → matched cases → exit after review (must be before /:id)
+router.post('/notebook-exit/preview', authorize('admin', 'secretary'), notebookExitController.preview);
+router.post('/notebook-exit/confirm', authorize('admin', 'secretary'), notebookExitController.confirm);
 
 // Convert doctor/student/lab by name and retag all their cases (must be before /:id)
 router.post(
